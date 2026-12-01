@@ -1,13 +1,13 @@
-use std::{collections::HashMap, env, fs, path::Path};
+use std::{cmp::Reverse, collections::HashMap, env, fs, path::Path};
 
 fn part1(input: &str) -> u64 {
     let ids_freq: HashMap<&str, u32> = input.lines().fold(HashMap::new(), |mut acc, x| {
-        *acc.entry(x).or_insert(0) += 1;
+        *acc.entry(x).or_default() += 1;
         acc
     });
 
-    let mut vec = ids_freq.iter().collect::<Vec<(&&str, &u32)>>();
-    vec.sort_by(|a, b| b.1.cmp(a.1));
+    let mut vec: Vec<(&str, u32)> = ids_freq.into_iter().collect();
+    vec.sort_unstable_by_key(|&(_, freq)| Reverse(freq));
     vec[0..3]
         .iter()
         .map(|(id, _)| {
@@ -19,12 +19,12 @@ fn part1(input: &str) -> u64 {
 
 fn part2(input: &str) -> u64 {
     let ids_freq: HashMap<&str, u32> = input.lines().fold(HashMap::new(), |mut acc, x| {
-        *acc.entry(x).or_insert(0) += 1;
+        *acc.entry(x).or_default() += 1;
         acc
     });
 
-    let mut vec = ids_freq.iter().collect::<Vec<(&&str, &u32)>>();
-    vec.sort_by(|a, b| a.1.cmp(b.1));
+    let mut vec: Vec<(&str, u32)> = ids_freq.into_iter().collect();
+    vec.sort_unstable_by_key(|&(_, freq)| freq);
     vec[0..3]
         .iter()
         .map(|(id, _)| {
