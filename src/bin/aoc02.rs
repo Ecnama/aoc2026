@@ -1,16 +1,16 @@
 use std::{env, fs, path::Path};
 
 fn part1(input: &str) -> u64 {
-    let mut res = 0;
-    let mut state = 0;
-    input.trim().chars().for_each(|c| {
-        let command = match c {
-            'r' => 0,
-            'o' => 1,
-            'y' => 2,
-            'g' => 3,
-            'b' => 4,
-            'v' => 5,
+    let mut res: u64 = 0;
+    let mut state: u64 = 0;
+    input.trim().bytes().for_each(|c: u8| {
+        let command: u64 = match c {
+            b'r' => 0,
+            b'o' => 1,
+            b'y' => 2,
+            b'g' => 3,
+            b'b' => 4,
+            b'v' => 5,
             _ => unreachable!("Unexpected command"),
         };
         res += if command <= state {
@@ -25,31 +25,25 @@ fn part1(input: &str) -> u64 {
 
 fn part2(input: &str) -> u64 {
     let mut res: u64 = 0;
-    let mut commands: [u16; 8] = [0; 8];
-    input.trim().chars().for_each(|c| {
+    let mut commands: [u16; 6] = [0; 6];
+    input.trim().bytes().for_each(|c: u8| {
         commands[match c {
-            'r' => 0,
-            'o' => 1,
-            'y' => 2,
-            'g' => 3,
-            'b' => 4,
-            'v' => 5,
+            b'r' => 0,
+            b'v' => 1,
+            b'b' => 2,
+            b'g' => 3,
+            b'y' => 4,
+            b'o' => 5,
             _ => unreachable!("Unexpected command"),
         }] += 1;
     });
-    let mut state: usize = 0;
-    let mut command: usize = 0;
-    while commands.iter().any(|n| n != &0) {
-        if commands[command] > 0 {
-            commands[command] -= 1;
-            res += if command <= state {
-                (6 + command - state) as u64
-            } else {
-                (command - state) as u64
-            };
-            state = command;
+    let mut gap: u16 = 0;
+    for n in commands {
+        if n != 0 {
+            res += (n * 6 - gap) as u64;
+            gap = 1;
         } else {
-            command = (command + 5) % 6;
+            gap += 1;
         }
     }
     res
