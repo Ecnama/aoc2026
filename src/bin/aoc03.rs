@@ -3,16 +3,11 @@ use std::{collections::BTreeSet, env, fs, path::Path};
 fn get_trees_pos(input: &str) -> BTreeSet<usize> {
     input
         .lines()
-        .collect::<Vec<&str>>()
-        .concat()
-        .chars()
+        .flat_map(|l| l.bytes())
         .enumerate()
-        .fold(BTreeSet::new(), |mut acc, (i, c)| {
-            if c == '#' {
-                acc.insert(i);
-            }
-            acc
-        })
+        .filter(|&(_, c)| c == b'#')
+        .map(|(i, _)| i)
+        .collect()
 }
 
 fn part1(input: &str) -> u64 {
@@ -20,10 +15,7 @@ fn part1(input: &str) -> u64 {
     let line_len: usize = input.find('\n').expect("No end of line found");
     let trees: BTreeSet<usize> = get_trees_pos(input);
     for top_left in trees.iter() {
-        for top_right in trees.range((top_left + 1)..) {
-            if top_right >= &(top_left / line_len * line_len + line_len) {
-                break;
-            }
+        for top_right in trees.range((top_left + 1)..(top_left / line_len * line_len + line_len)) {
             let side: usize = top_right - top_left;
             if trees.contains(&(top_left + line_len * side))
                 && trees.contains(&(top_right + line_len * side))
