@@ -1,66 +1,69 @@
+use regex::Regex;
 use std::{
     collections::{HashMap, HashSet},
     env, fs,
     path::Path,
 };
 
-use regex::Regex;
+enum Command {
+    Apd(u64),
+    Mul(u64),
+    Div(u64),
+    Swp(u64, u64),
+    Oct(),
+    Bsp(),
+}
 
-fn parse_cmds(input: &str) -> Vec<Box<dyn Fn(u64) -> u64 + '_>> {
-    let mut cmds: Vec<Box<dyn Fn(u64) -> u64 + '_>> = Vec::new();
-    Regex::new(r"\[(\d+)\]")
-        .unwrap()
-        .captures_iter(input)
-        .map(|c| c.extract::<1>())
-        .for_each(|(_, n)| {
-            let apd: u64 = n[0].parse().unwrap();
-            cmds.push(Box::new(move |x: u64| x * 10 + apd));
-        });
-    Regex::new(r"\[\*(\d+)\]")
-        .unwrap()
-        .captures_iter(input)
-        .map(|c| c.extract::<1>())
-        .for_each(|(_, n)| {
-            let mul: u64 = n[0].parse().unwrap();
-            cmds.push(Box::new(move |x: u64| x * mul));
-        });
-    Regex::new(r"\[\/(\d+)\]")
-        .unwrap()
-        .captures_iter(input)
-        .map(|c| c.extract::<1>())
-        .for_each(|(_, n)| {
-            let div: u64 = n[0].parse().unwrap();
-            cmds.push(Box::new(move |x: u64| x / div));
-        });
-    Regex::new(r"\[(\d+)\->(\d+)\]")
-        .unwrap()
-        .captures_iter(input)
-        .map(|c| c.extract::<2>())
-        .for_each(|(_, n)| {
-            cmds.push(Box::new(move |x: u64| {
-                x.to_string().replace(n[0], n[1]).parse().unwrap()
-            }));
-        });
-    if input.contains("[oct]") {
-        cmds.push(Box::new(move |x: u64| format!("{x:o}").parse().unwrap()))
+impl Command {
+    fn apply(&self, x: u64) -> u64 {
+        match &self {
+            Command::Apd(n) => x * 10 + n,
+            Command::Mul(n) => x * n,
+            Command::Div(n) => x / n,
+            Command::Swp(a, b) => x
+                .to_string()
+                .replace(&a.to_string(), &b.to_string())
+                .parse()
+                .unwrap(),
+            Command::Oct() => format!("{x:o}").parse().unwrap(),
+            Command::Bsp() => x / 10,
+        }
     }
-    if input.contains("[bksp]") {
-        cmds.push(Box::new(move |x: u64| x / 10))
+}
+
+fn parse_cmds(input: &str) -> Vec<Command> {
+    let mut cmds: Vec<Command> = Vec::new();
+    let regex = Regex::new(
+        r"\[(?:(?<apd>\d+)[^-])|(?:\*(?<mul>\d+))|(?:\/(?<div>\d+))|(?<swp>(\d+)->(\d+))|(?<oct>oct)|(?<bsp>bksp)\]",
+    )
+    .unwrap();
+    for cap in regex.captures_iter(input) {
+        for name in regex.capture_names().flatten() {
+            if let Some(m) = cap.name(name) {
+                match name {
+                    "apd" => cmds.push(Command::Apd(m.as_str().parse().unwrap())),
+                    "mul" => cmds.push(Command::Mul(m.as_str().parse().unwrap())),
+                    "div" => cmds.push(Command::Div(m.as_str().parse().unwrap())),
+                    "swp" => {
+                        let (from, to) = m.as_str().split_once("->").unwrap();
+                        cmds.push(Command::Swp(from.parse().unwrap(), to.parse().unwrap()));
+                    }
+                    "oct" => cmds.push(Command::Oct()),
+                    "bsp" => cmds.push(Command::Bsp()),
+                    _ => unreachable!(),
+                }
+            }
+        }
     }
     cmds
 }
 
-fn part1_rec(
-    value: u64,
-    cmds: &Vec<Box<dyn Fn(u64) -> u64 + '_>>,
-    seen: &mut HashMap<u64, u8>,
-    left: u8,
-) {
+fn part1_rec(value: u64, cmds: &Vec<Command>, seen: &mut HashMap<u64, u8>, left: u8) {
     if left == 0 {
         return;
     }
     for cmd in cmds {
-        let next = cmd(value);
+        let next = cmd.apply(value);
         if !seen.contains_key(&next) || seen[&next] < left {
             seen.insert(next, left);
             part1_rec(next, cmds, seen, left - 1);
@@ -68,9 +71,9 @@ fn part1_rec(
     }
 }
 
-fn part2_rec(value: u64, cmds: &Vec<Box<dyn Fn(u64) -> u64 + '_>>, seen: &mut HashSet<u64>) {
+fn part2_rec(value: u64, cmds: &Vec<Command>, seen: &mut HashSet<u64>) {
     for cmd in cmds {
-        let next = cmd(value);
+        let next = cmd.apply(value);
         if next > 9999 {
             continue;
         }
@@ -81,14 +84,14 @@ fn part2_rec(value: u64, cmds: &Vec<Box<dyn Fn(u64) -> u64 + '_>>, seen: &mut Ha
 }
 
 fn part1(input: &str) -> u64 {
-    let cmds: Vec<Box<dyn Fn(u64) -> u64>> = parse_cmds(input);
+    let cmds: Vec<Command> = parse_cmds(input);
     let mut seen: HashMap<u64, u8> = HashMap::from([(0, 3)]);
     part1_rec(0, &cmds, &mut seen, 3);
     seen.keys().sum()
 }
 
 fn part2(input: &str) -> u64 {
-    let cmds: Vec<Box<dyn Fn(u64) -> u64>> = parse_cmds(input);
+    let cmds: Vec<Command> = parse_cmds(input);
     let mut seen: HashSet<u64> = HashSet::from([0]);
     part2_rec(0, &cmds, &mut seen);
     seen.iter().sum()
