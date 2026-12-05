@@ -27,7 +27,7 @@ fn get_least_instructions(input: &[u8]) -> u64 {
 
 fn part1(input: &str) -> u64 {
     input.lines().fold(0, |acc, line| {
-        acc + get_least_instructions(&line.bytes().collect::<Vec<u8>>())
+        acc + get_least_instructions(&line.as_bytes())
     })
 }
 
