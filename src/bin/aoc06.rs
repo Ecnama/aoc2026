@@ -4,6 +4,24 @@ use std::{
     path::Path,
 };
 
+fn bfs(graph: &HashMap<u64, HashSet<u64>>, start: u64) -> HashMap<u64, u64> {
+    let mut dists = HashMap::from([(start, 0)]);
+    let mut queue = VecDeque::from([start]);
+
+    while let Some(node) = queue.pop_front() {
+        let next_dist = dists[&node] + 1;
+
+        for &next in &graph[&node] {
+            if !dists.contains_key(&next) {
+                dists.insert(next, next_dist);
+                queue.push_back(next);
+            }
+        }
+    }
+
+    dists
+}
+
 fn get_dists(input: &str) -> (HashMap<u64, [u64; 2]>, u64) {
     let graph: HashMap<u64, HashSet<u64>> = input.lines().fold(HashMap::new(), |mut acc, l| {
         let (node, neighbours) = l.split_once('-').unwrap();
@@ -15,38 +33,27 @@ fn get_dists(input: &str) -> (HashMap<u64, [u64; 2]>, u64) {
         });
         acc
     });
-    let mut distances: HashMap<u64, [u64; 2]> = HashMap::new();
     let mut corners: Vec<u64> = graph
-        .keys()
-        .filter(|k| graph[*k].len() == 2)
-        .copied()
-        .collect();
-    let corner: u64 = corners.remove(0);
-    let mut queue: VecDeque<(u64, u64)> = VecDeque::from([(corner, 0)]);
-    let mut seen: HashSet<u64> = HashSet::from([corner]);
-    while let Some((node, dist)) = queue.pop_front() {
-        distances.entry(node).or_default()[0] = dist;
-        for next in &graph[&node] {
-            if seen.insert(*next) {
-                queue.push_back((*next, dist + 1));
-            }
-        }
-    }
-    let corner = *corners
         .iter()
-        .min_by_key(|x| distances.get(*x).unwrap()[0])
+        .filter_map(|(&node, neighbours)| (neighbours.len() == 2).then_some(node))
+        .collect();
+    corners.sort_unstable();
+
+    let fst = corners[0];
+    let fst_dists = bfs(&graph, fst);
+
+    let snd = *corners
+        .iter()
+        .skip(1)
+        .min_by_key(|&&corner| fst_dists[&corner])
         .unwrap();
-    let mut queue: VecDeque<(u64, u64)> = VecDeque::from([(corner, 0)]);
-    let mut seen: HashSet<u64> = HashSet::from([corner]);
-    while let Some((node, dist)) = queue.pop_front() {
-        distances.entry(node).or_default()[1] = dist;
-        for next in &graph[&node] {
-            if seen.insert(*next) {
-                queue.push_back((*next, dist + 1));
-            }
-        }
-    }
-    let side = distances[&corner][0];
+    let snd_dists = bfs(&graph, snd);
+
+    let side = fst_dists[&snd];
+    let distances: HashMap<u64, [u64; 2]> = graph
+        .keys()
+        .map(|&node| (node, [fst_dists[&node], snd_dists[&node]]))
+        .collect();
     (distances, side)
 }
 
