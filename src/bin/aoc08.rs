@@ -1,26 +1,46 @@
 use std::{env, fs, path::Path};
 
-fn find_pwd(seed: &[u8], pwd_start: usize, pwd_end: usize) -> String {
-    let mut bound = seed.len() - 1;
-    let mut n = 0;
-    while bound < pwd_end {
-        bound += n;
-        n += 1;
-    }
-    (pwd_start..pwd_end).fold(String::new(), |mut acc, i| {
-        let mut idx = i;
-        let mut tmp_bound = bound;
-        let mut tmp_n = n - 1;
-        while idx > seed.len() - 1 {
-            while tmp_bound - tmp_n >= idx {
-                tmp_bound -= tmp_n;
-                tmp_n -= 1;
-            }
-            idx = tmp_n - 1 + (tmp_bound - idx);
+fn sum_1_k(n: usize) -> usize {
+    n * (n + 1) / 2
+}
+
+fn binary_search(target: usize, mut high: usize) -> usize {
+    let mut low: usize = 1;
+    while low < high {
+        let mid: usize = low + (high - low) / 2;
+        if sum_1_k(mid) >= target {
+            high = mid;
+        } else {
+            low = mid + 1;
         }
-        acc.push(seed[idx] as char);
-        acc
-    })
+    }
+    high
+}
+
+fn find_pwd(seed: &[u8], pwd_start: usize, pwd_end: usize) -> String {
+    let seed_end: usize = seed.len() - 1;
+    let dist: usize = pwd_end - seed_end;
+    let max_level: usize = {
+        let mut bound = 1;
+        while sum_1_k(bound) < dist {
+            bound *= 2;
+        }
+        binary_search(dist, bound)
+    };
+
+    let mut pwd: String = String::with_capacity(pwd_end.saturating_sub(pwd_start));
+    for mut idx in pwd_start..pwd_end {
+        let mut level: usize = max_level;
+        while idx > seed_end {
+            let dist: usize = idx - seed_end;
+            let new_level: usize = binary_search(dist, level);
+            let rev: usize = sum_1_k(new_level) - dist;
+            idx = new_level - 1 + rev;
+            level = new_level;
+        }
+        pwd.push(seed[idx] as char);
+    }
+    pwd
 }
 
 fn part1(input: &str) -> String {
