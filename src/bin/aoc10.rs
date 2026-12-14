@@ -1,5 +1,6 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    cmp::Reverse,
+    collections::{BinaryHeap, HashMap, HashSet, VecDeque},
     env, fs,
     path::Path,
 };
@@ -23,8 +24,8 @@ impl Graph {
     }
 
     fn shortest_path_len(&self, start: Pos, end: Pos) -> u64 {
-        let mut seen = HashSet::new();
-        let mut queue = VecDeque::from([(start, 0)]);
+        let mut seen: HashSet<Pos> = HashSet::new();
+        let mut queue: VecDeque<(Pos, u64)> = VecDeque::from([(start, 0)]);
         while let Some((node, dist)) = queue.pop_front() {
             if node == end {
                 return dist;
@@ -58,13 +59,13 @@ fn explore_area(grid: &Vec<Vec<char>>, graph: &mut Graph, x: usize, y: usize) {
 }
 
 fn build_region_graphs(grid: Vec<Vec<char>>) -> Vec<Graph> {
-    let mut res = Vec::new();
-    let height = grid.len();
-    let width = grid[0].len();
+    let mut res: Vec<Graph> = Vec::new();
+    let height: usize = grid.len();
+    let width: usize = grid[0].len();
     for y in 0..height {
         for x in 0..width {
             if grid[y][x] == '@' {
-                let mut graph = Graph::new();
+                let mut graph: Graph = Graph::new();
                 graph.bot = (x, y);
                 explore_area(&grid, &mut graph, x, y);
                 res.push(graph);
@@ -72,6 +73,86 @@ fn build_region_graphs(grid: Vec<Vec<char>>) -> Vec<Graph> {
         }
     }
     res
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Dir {
+    N,
+    S,
+    E,
+    W,
+}
+
+impl Dir {
+    fn step(&self, pos: &Pos) -> Pos {
+        match self {
+            Dir::N => (pos.0, pos.1 - 1),
+            Dir::S => (pos.0, pos.1 + 1),
+            Dir::E => (pos.0 + 1, pos.1),
+            Dir::W => (pos.0 - 1, pos.1),
+        }
+    }
+}
+
+fn heuristic(state: &[Pos], shelters: &[Pos]) -> u64 {
+    state
+        .iter()
+        .zip(shelters)
+        .map(|(&(x, y), &(sx, sy))| (x.abs_diff(sx) + y.abs_diff(sy)) as u64)
+        .max()
+        .unwrap_or(0)
+}
+
+fn lowest_shared_input_len(grid: Vec<Vec<char>>) -> u64 {
+    let height: usize = grid.len();
+    let width: usize = grid[0].len();
+    let mut bots: Vec<Pos> = Vec::new();
+    let mut shelters: Vec<Pos> = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            match grid[y][x] {
+                '@' => bots.push((x, y)),
+                'S' => shelters.push((x, y)),
+                _ => (),
+            }
+        }
+    }
+    let dirs: [Dir; 4] = [Dir::N, Dir::S, Dir::E, Dir::W];
+    let mut queue: BinaryHeap<Reverse<(u64, u64, Vec<Pos>)>> =
+        BinaryHeap::from([Reverse((heuristic(&bots, &shelters), 0, bots.clone()))]);
+    let mut best: HashMap<Vec<Pos>, u64> = HashMap::from([(bots, 0)]);
+    while let Some(Reverse((_, dist, state))) = queue.pop() {
+        // dbg!(dist);
+        if best.get(&state) != Some(&dist) {
+            continue;
+        }
+        if state == shelters {
+            return dist;
+        }
+        dirs.iter().for_each(|dir: &Dir| {
+            let next_state: Vec<Pos> = state
+                .iter()
+                .map(|&bot| {
+                    let new_pos = dir.step(&bot);
+                    if grid[new_pos.1][new_pos.0] != '#' {
+                        new_pos
+                    } else {
+                        bot
+                    }
+                })
+                .collect();
+            let next_dist: u64 = dist + 1;
+            if best
+                .get(&next_state)
+                .map_or(true, |&known| next_dist < known)
+            {
+                best.insert(next_state.clone(), next_dist);
+                let priority = next_dist + heuristic(&next_state, &shelters);
+                queue.push(Reverse((priority, next_dist, next_state)));
+            }
+        })
+    }
+    u64::MAX
 }
 
 fn part1(input: &str) -> u64 {
@@ -89,7 +170,12 @@ fn part1(input: &str) -> u64 {
 }
 
 fn part2(input: &str) -> u64 {
-    0
+    input
+        .split("\n\n")
+        .map(|region| {
+            lowest_shared_input_len(region.lines().map(|l| l.chars().collect()).collect())
+        })
+        .product()
 }
 
 fn main() {
