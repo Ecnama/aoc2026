@@ -12,6 +12,7 @@ struct Graph {
     adj: HashMap<Pos, HashSet<Pos>>,
     bot: Pos,
     shelter: Pos,
+    dists: HashMap<Pos, u64>,
 }
 
 impl Graph {
@@ -20,6 +21,7 @@ impl Graph {
             adj: HashMap::new(),
             bot: (0, 0),
             shelter: (0, 0),
+            dists: HashMap::new(),
         }
     }
 
@@ -37,9 +39,21 @@ impl Graph {
         }
         u64::MAX
     }
+
+    fn dists_to_shelter(&mut self) {
+        let mut seen: HashSet<Pos> = HashSet::new();
+        let mut queue: VecDeque<(Pos, u64)> = VecDeque::from([(self.shelter, 0)]);
+        while let Some((node, dist)) = queue.pop_front() {
+            self.dists.insert(node, dist);
+            seen.insert(node);
+            self.adj[&node]
+                .difference(&seen)
+                .for_each(|&p| queue.push_back((p, dist + 1)));
+        }
+    }
 }
 
-fn explore_area(grid: &Vec<Vec<char>>, graph: &mut Graph, x: usize, y: usize) {
+fn explore_area(grid: &[Vec<char>], graph: &mut Graph, x: usize, y: usize) {
     for pos in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
         if graph.adj.contains_key(&pos) {
             continue;
@@ -58,7 +72,7 @@ fn explore_area(grid: &Vec<Vec<char>>, graph: &mut Graph, x: usize, y: usize) {
     }
 }
 
-fn build_region_graphs(grid: Vec<Vec<char>>) -> Vec<Graph> {
+fn build_region_graphs(grid: &[Vec<char>]) -> Vec<Graph> {
     let mut res: Vec<Graph> = Vec::new();
     let height: usize = grid.len();
     let width: usize = grid[0].len();
@@ -94,32 +108,23 @@ impl Dir {
     }
 }
 
-fn heuristic(state: &[Pos], shelters: &[Pos]) -> u64 {
+fn heuristic(state: &[Pos], graphs: &[Graph]) -> u64 {
     state
         .iter()
-        .zip(shelters)
-        .map(|(&(x, y), &(sx, sy))| (x.abs_diff(sx) + y.abs_diff(sy)) as u64)
+        .zip(graphs)
+        .map(|(pos, graph)| graph.dists[pos])
         .max()
         .unwrap_or(0)
 }
 
-fn lowest_shared_input_len(grid: Vec<Vec<char>>) -> u64 {
-    let height: usize = grid.len();
-    let width: usize = grid[0].len();
-    let mut bots: Vec<Pos> = Vec::new();
-    let mut shelters: Vec<Pos> = Vec::new();
-    for y in 0..height {
-        for x in 0..width {
-            match grid[y][x] {
-                '@' => bots.push((x, y)),
-                'S' => shelters.push((x, y)),
-                _ => (),
-            }
-        }
-    }
+fn lowest_shared_input_len(grid: &[Vec<char>], graphs: &[Graph]) -> u64 {
+    let (bots, shelters): (Vec<Pos>, Vec<Pos>) = graphs
+        .iter()
+        .map(|graph| (graph.bot, graph.shelter))
+        .unzip();
     let dirs: [Dir; 4] = [Dir::N, Dir::S, Dir::E, Dir::W];
     let mut queue: BinaryHeap<Reverse<(u64, u64, Vec<Pos>)>> =
-        BinaryHeap::from([Reverse((heuristic(&bots, &shelters), 0, bots.clone()))]);
+        BinaryHeap::from([Reverse((heuristic(&bots, &graphs), 0, bots.clone()))]);
     let mut best: HashMap<Vec<Pos>, u64> = HashMap::from([(bots, 0)]);
     while let Some(Reverse((_, dist, state))) = queue.pop() {
         // dbg!(dist);
@@ -147,7 +152,7 @@ fn lowest_shared_input_len(grid: Vec<Vec<char>>) -> u64 {
                 .map_or(true, |&known| next_dist < known)
             {
                 best.insert(next_state.clone(), next_dist);
-                let priority = next_dist + heuristic(&next_state, &shelters);
+                let priority = next_dist + heuristic(&next_state, &graphs);
                 queue.push(Reverse((priority, next_dist, next_state)));
             }
         })
@@ -159,7 +164,8 @@ fn part1(input: &str) -> u64 {
     let graphs: Vec<Vec<Graph>> = input
         .split("\n\n")
         .map(|region: &str| {
-            build_region_graphs(region.lines().map(|l: &str| l.chars().collect()).collect())
+            let grid: Vec<Vec<char>> = region.lines().map(|l| l.chars().collect()).collect();
+            build_region_graphs(&grid)
         })
         .collect();
     graphs.iter().fold(1, |acc: u64, region: &Vec<Graph>| {
@@ -173,7 +179,10 @@ fn part2(input: &str) -> u64 {
     input
         .split("\n\n")
         .map(|region| {
-            lowest_shared_input_len(region.lines().map(|l| l.chars().collect()).collect())
+            let grid: Vec<Vec<char>> = region.lines().map(|l| l.chars().collect()).collect();
+            let mut graphs: Vec<Graph> = build_region_graphs(&grid);
+            graphs.iter_mut().for_each(|graph| graph.dists_to_shelter());
+            lowest_shared_input_len(&grid, &graphs)
         })
         .product()
 }
